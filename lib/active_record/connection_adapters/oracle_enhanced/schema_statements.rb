@@ -137,7 +137,7 @@ module ActiveRecord
 
           options[:identity] = true if !options.key?(:identity) && default_to_identity?(id, primary_key, options)
           identity = options[:identity]
-          validate_identity_options!(identity, id, primary_key)
+          validate_identity_options!(identity, id, primary_key, options)
           validate_primary_key_trigger_options!(options[:primary_key_trigger], identity, id, primary_key)
 
           if force && data_source_exists?(table_name)
@@ -1412,7 +1412,7 @@ module ActiveRecord
               !options[:sequence_name] && !options[:sequence_start_value] && !options[:primary_key_trigger]
           end
 
-          def validate_identity_options!(identity, id, primary_key)
+          def validate_identity_options!(identity, id, primary_key, options)
             return unless identity
             unless supports_identity_columns?
               raise ArgumentError,
@@ -1425,6 +1425,14 @@ module ActiveRecord
             if primary_key.is_a?(Array)
               raise ArgumentError,
                 "`identity: true` cannot be combined with a composite primary key."
+            end
+            if options[:sequence_name]
+              raise ArgumentError,
+                "`identity: true` cannot be combined with `sequence_name:`; an identity column does not use a named sequence. Remove `sequence_name:` to create an identity primary key, or remove `identity: true` to create a sequence-backed one."
+            end
+            if options[:sequence_start_value]
+              raise ArgumentError,
+                "`identity: true` cannot be combined with `sequence_start_value:`; an identity column starts at 1. Remove `sequence_start_value:` to create an identity primary key, or remove `identity: true` to create a sequence-backed one."
             end
           end
 
