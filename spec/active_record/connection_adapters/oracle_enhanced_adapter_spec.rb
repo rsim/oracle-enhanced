@@ -532,6 +532,8 @@ RSpec.describe "OracleEnhancedAdapter" do
 
       it "does not keep a cached cursor for each statement" do
         statements = ActiveRecord::Base.lease_connection.instance_variable_get(:@statements)
+        # The first insert_all! on a table caches the schema lookups for it.
+        TestInsertAllLob.insert_all!([{ id: 0, body: long_text }])
 
         expect {
           3.times { |i| TestInsertAllLob.insert_all!([{ id: i + 1, body: long_text }]) }
