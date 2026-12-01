@@ -168,6 +168,90 @@ RSpec.describe "identity primary keys" do
     end
   end
 
+  describe "with identity: true on the primary key column on Oracle 12.1+" do
+    before do
+      skip "requires Oracle 12.1+" unless @conn.database_version >= "12"
+    end
+
+    it "creates an identity column without a sequence" do
+      schema_define do
+        create_table :test_identity_pks, id: false do |t|
+          t.primary_key :id, identity: true
+          t.string :name
+        end
+      end
+
+      expect(identity_column_exists?(:test_identity_pks, :id)).to be true
+      expect(sequence_exists?(:test_identity_pks_seq)).to be false
+      expect(@conn.prefetch_primary_key?(:test_identity_pks)).to be false
+    end
+
+    [{ identity: true }, { type: :primary_key, identity: true }].each do |id|
+      it "creates an identity column without a sequence for id: #{id.inspect}" do
+        schema_define do
+          create_table :test_identity_pks, id: id do |t|
+            t.string :name
+          end
+        end
+
+        expect(identity_column_exists?(:test_identity_pks, :id)).to be true
+        expect(sequence_exists?(:test_identity_pks_seq)).to be false
+      end
+    end
+
+    it "still creates a sequence without identity: true" do
+      schema_define do
+        create_table :test_identity_pks, id: false do |t|
+          t.primary_key :id
+          t.string :name
+        end
+      end
+
+      expect(identity_column_exists?(:test_identity_pks, :id)).to be false
+      expect(sequence_exists?(:test_identity_pks_seq)).to be true
+    end
+
+    it "dumps the table like one created with the table option" do
+      schema_define do
+        create_table :test_identity_pks, id: false do |t|
+          t.primary_key :id, identity: true
+          t.string :name
+        end
+      end
+
+      stream = StringIO.new
+      ActiveRecord.schema_ignored_tables = @conn.data_sources - ["test_identity_pks"]
+      ActiveRecord::SchemaDumper.dump(ActiveRecord::Base.connection_pool, stream)
+      ActiveRecord.schema_ignored_tables = []
+
+      expect(stream.string).to include('create_table "test_identity_pks", force: :cascade')
+    end
+
+    it "raises for a column type other than :primary_key" do
+      expect {
+        @conn.create_table :test_identity_pks, id: false do |t|
+          t.integer :id, primary_key: true, identity: true
+        end
+      }.to raise_error(ArgumentError, /`identity: true` requires the `:primary_key` column type/)
+      expect(@conn.table_exists?(:test_identity_pks)).to be false
+    end
+  end
+
+  describe "with identity: true on the primary key column on Oracle below 12.1" do
+    before do
+      skip "applies only to Oracle versions before 12.1" if @conn.database_version >= "12"
+    end
+
+    it "raises ArgumentError" do
+      expect {
+        @conn.create_table :test_identity_pks, id: false do |t|
+          t.primary_key :id, identity: true
+        end
+      }.to raise_error(ArgumentError, /Oracle Database 12\.1 or higher/)
+      expect(@conn.table_exists?(:test_identity_pks)).to be false
+    end
+  end
+
   describe "add_column with identity: true" do
     before do
       skip "requires Oracle 12.1+" unless @conn.database_version >= "12"
@@ -183,6 +267,36 @@ RSpec.describe "identity primary keys" do
       expect {
         @conn.add_column :test_identity_pks, :id, :primary_key, identity: true
       }.to raise_error(ArgumentError, /not supported on `add_column`/)
+    end
+  end
+
+  describe "change_column with identity: true" do
+    before do
+      schema_define do
+        create_table :test_identity_pks, identity: false do |t|
+          t.integer :position
+        end
+      end
+    end
+
+    it "raises ArgumentError for the primary key column" do
+      expect {
+        @conn.change_column :test_identity_pks, :id, :primary_key, identity: true
+      }.to raise_error(ArgumentError, /not supported on `change_column`/)
+    end
+
+    it "raises ArgumentError for another column" do
+      expect {
+        @conn.change_column :test_identity_pks, :position, :integer, identity: true
+      }.to raise_error(ArgumentError, /not supported on `change_column`/)
+    end
+
+    it "raises ArgumentError in a bulk change_table" do
+      expect {
+        @conn.change_table :test_identity_pks, bulk: true do |t|
+          t.change :position, :integer, identity: true
+        end
+      }.to raise_error(ArgumentError, /not supported on `change_column`/)
     end
   end
 

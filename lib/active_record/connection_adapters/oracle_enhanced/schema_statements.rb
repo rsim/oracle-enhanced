@@ -405,6 +405,10 @@ module ActiveRecord
         end
 
         def change_column(table_name, column_name, type, **options) # :nodoc:
+          if options[:identity]
+            raise ArgumentError,
+              "`identity: true` is not supported on `change_column`. Recreate the table with `create_table ..., identity: true` instead."
+          end
           column = column_for(table_name, column_name)
 
           # remove :null option if its value is the same as current column definition
@@ -1139,6 +1143,10 @@ module ActiveRecord
           end
 
           def change_column_for_alter(table_name, column_name, type, **options)
+            if options[:identity]
+              raise ArgumentError,
+                "`identity: true` is not supported on `change_column`. Recreate the table with `create_table ..., identity: true` instead."
+            end
             column = column_for(table_name, column_name)
             if options.has_key?(:null) && options[:null] == column.null
               options[:null] = nil
@@ -1454,6 +1462,7 @@ module ActiveRecord
 
           def should_create_sequence?(td, id, identity)
             return false if identity
+            return false if td.columns.any? { |column| column.options[:primary_key] && column.options[:identity] }
             numeric_pk_types = [:primary_key, :integer, :bigint, :decimal]
             if id
               id = id.fetch(:type, :primary_key) if id.is_a?(Hash)

@@ -686,7 +686,7 @@ To keep a sequence on a newer migration, pass one of these options to `create_ta
   * `sequence_name:` or `sequence_start_value:`
   * `primary_key_trigger: true`
 
-`identity: true` requests an identity column on any migration version and raises on Oracle Database 11.2. It also raises together with `sequence_name:` or `sequence_start_value:`, which an identity column cannot honor. The default applies only to the default `id:`; `id: :integer`, `id: :bigint`, `id: false` and composite primary keys are left as Rails defines them.
+`identity: true` requests an identity column on any migration version and raises on Oracle Database 11.2. It also raises together with `sequence_name:` or `sequence_start_value:`, which an identity column cannot honor. A primary key column defined in the block of a table created with `id: false` takes the option as well: `t.primary_key :id, identity: true`. The default applies only to the default `id:`; `id: :integer`, `id: :bigint`, `id: false` and composite primary keys are left as Rails defines them.
 
 `default_sequence_start_value` (see "Adapter settings") applies to sequence-backed tables only; an identity column starts at 1.
 
