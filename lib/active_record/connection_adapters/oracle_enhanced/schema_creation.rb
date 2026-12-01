@@ -83,7 +83,7 @@ module ActiveRecord
           # `enforced:` and `validate:` map to Oracle's 4-state constraint model.
           # Both defaults are `true`; the options are independent.
           #
-          # | enforced | validate | Oracle state      | DML on the child table        |
+          # | enforced | validate | Oracle state      | DML on the constrained table  |
           # |----------|----------|-------------------|-------------------------------|
           # | true     | true     | ENABLE VALIDATE   | enforced, existing data valid |
           # | true     | false    | ENABLE NOVALIDATE | enforced for new DML only     |
@@ -93,15 +93,21 @@ module ActiveRecord
           # Oracle's bare `DISABLE` clause defaults to `NOVALIDATE`, so when
           # `enforced: false` and `validate: true` (the Rails default), `VALIDATE`
           # is emitted explicitly to preserve the user's intent.
+          def constraint_state(o)
+            sql = +""
+            sql << " DISABLE" unless o.enforced?
+            if !o.validate?
+              sql << " NOVALIDATE"
+            elsif !o.enforced?
+              sql << " VALIDATE"
+            end
+            sql
+          end
+
           def visit_ForeignKeyDefinition(o)
             super.dup.tap do |sql|
               sql << " DEFERRABLE INITIALLY #{o.deferrable.to_s.upcase}" if o.deferrable
-              sql << " DISABLE" unless o.enforced?
-              if !o.validate?
-                sql << " NOVALIDATE"
-              elsif !o.enforced?
-                sql << " VALIDATE"
-              end
+              sql << constraint_state(o)
             end
           end
 
@@ -112,7 +118,7 @@ module ActiveRecord
           end
 
           def visit_CheckConstraintDefinition(o)
-            super.dup.tap { |sql| sql << " NOVALIDATE" unless o.validate? }
+            super + constraint_state(o)
           end
 
           def visit_ValidateConstraint(name)
