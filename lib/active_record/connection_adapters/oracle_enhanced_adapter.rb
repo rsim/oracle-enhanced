@@ -514,6 +514,14 @@ module ActiveRecord
         true
       end
 
+      def supports_enforced_check_constraints?
+        true
+      end
+
+      def supports_altering_enforced_check_constraints?
+        true
+      end
+
       def supports_expression_index?
         true
       end

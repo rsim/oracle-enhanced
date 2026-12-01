@@ -2372,6 +2372,144 @@ RSpec.describe "OracleEnhancedAdapter schema definition" do
       expect(@conn.check_constraints(:test_products).detect { |c| c.name == "ct_validate_bare" }.validate?).to be(true)
     end
 
+    it "reports enforced check constraint capabilities" do
+      expect(@conn.supports_enforced_check_constraints?).to be(true)
+      expect(@conn.supports_altering_enforced_check_constraints?).to be(true)
+    end
+
+    it "creates DISABLE VALIDATE when enforced: false is given (validate defaults to true)" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "disable_validate_check", enforced: false
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "disable_validate_check" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options.key?(:validate)).to be(false)
+      expect do
+        @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      end.to raise_error(/ORA-25128/)
+    end
+
+    it "creates DISABLE NOVALIDATE when both enforced: false and validate: false are given" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "disable_novalidate_check", enforced: false, validate: false
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "disable_novalidate_check" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options[:validate]).to be(false)
+      expect do
+        @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      end.not_to raise_error
+    end
+
+    it "leaves both :enforced and :validate absent when the check constraint is ENABLE VALIDATE" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "enabled_check"
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "enabled_check" }
+      expect(cc.options.key?(:enforced)).to be(false)
+      expect(cc.options.key?(:validate)).to be(false)
+    end
+
+    it "drains inline t.check_constraint with enforced: false" do
+      schema_define do
+        drop_table :test_products, if_exists: true
+        create_table :test_products, force: true do |t|
+          t.integer :price
+          t.check_constraint "price > 0", name: "inline_disabled", enforced: false, validate: false
+        end
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "inline_disabled" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options[:validate]).to be(false)
+    end
+
+    it "enables a DISABLEd check constraint via change_check_constraint" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "to_enable", enforced: false, validate: false
+        change_check_constraint :test_products, name: "to_enable", enforced: true
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "to_enable" }
+      expect(cc.options.key?(:enforced)).to be(false)
+      expect(cc.options.key?(:validate)).to be(false)
+      expect do
+        @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      end.to raise_error(ActiveRecord::CheckViolation, /ORA-02290/)
+    end
+
+    it "disables an ENFORCED check constraint via change_check_constraint" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "to_disable"
+        change_check_constraint :test_products, name: "to_disable", enforced: false
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "to_disable" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options[:validate]).to be(false)
+      expect do
+        @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      end.not_to raise_error
+    end
+
+    it "validates an ENABLE NOVALIDATE check constraint via change_check_constraint with enforced: true" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "novalidate_to_enable", validate: false
+      end
+      @conn.execute "INSERT INTO test_products (id, price) VALUES (1, 5)"
+      @conn.change_check_constraint :test_products, name: "novalidate_to_enable", enforced: true
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "novalidate_to_enable" }
+      expect(cc.options.key?(:enforced)).to be(false)
+      expect(cc.options.key?(:validate)).to be(false)
+    end
+
+    it "moves a DISABLE VALIDATE check constraint to DISABLE NOVALIDATE via change_check_constraint with enforced: false" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "disable_validate_to_disable", enforced: false
+        change_check_constraint :test_products, name: "disable_validate_to_disable", enforced: false
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "disable_validate_to_disable" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options[:validate]).to be(false)
+    end
+
+    it "keeps a check constraint disabled when change_check_constraint cannot validate existing rows (ORA-02293)" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "violated_to_enable", enforced: false, validate: false
+      end
+      @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      expect do
+        @conn.change_check_constraint :test_products, name: "violated_to_enable", enforced: true
+      end.to raise_error(ActiveRecord::StatementInvalid, /ORA-02293/)
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "violated_to_enable" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options[:validate]).to be(false)
+    end
+
+    it "moves a DISABLE NOVALIDATE check constraint to DISABLE VALIDATE via validate_check_constraint" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "disabled_to_validate", enforced: false, validate: false
+        validate_check_constraint :test_products, name: "disabled_to_validate"
+      end
+      cc = @conn.check_constraints(:test_products).detect { |c| c.name == "disabled_to_validate" }
+      expect(cc.options[:enforced]).to be(false)
+      expect(cc.options.key?(:validate)).to be(false)
+    end
+
+    it "toggles enforced via change_check_constraint identified by expression:" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0"
+        change_check_constraint :test_products, expression: "price > 0", enforced: false
+      end
+      expect(@conn.check_constraints(:test_products).first.options[:enforced]).to be(false)
+    end
+
+    it "raises ArgumentError when change_check_constraint is called without :enforced" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "no_option_check"
+      end
+      expect do
+        @conn.change_check_constraint :test_products, name: "no_option_check"
+      end.to raise_error(ArgumentError, /change_check_constraint requires at least one option/)
+    end
+
     it "raises ActiveRecord::CheckViolation when a check constraint is violated (ORA-02290)" do
       schema_define do
         add_check_constraint :test_products, "price > 0", name: "violation_check"

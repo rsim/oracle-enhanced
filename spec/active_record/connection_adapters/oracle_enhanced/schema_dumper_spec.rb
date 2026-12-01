@@ -735,6 +735,36 @@ RSpec.describe "OracleEnhancedAdapter schema dump" do
       expect(cc).not_to be_nil
       expect(cc.validate?).to be(false)
     end
+
+    it "dumps enforced: false for DISABLEd check constraints" do
+      schema_define do
+        add_check_constraint :test_products, "price > 0", name: "disabled_dump", enforced: false
+      end
+      output = dump_table_schema "test_products"
+      expect(output).to match(/check_constraint .*name: "disabled_dump".*enforced: false/)
+      expect(output).not_to match(/name: "disabled_dump".*validate: false/)
+    end
+
+    [{ enforced: false }, { enforced: false, validate: false }].each do |options|
+      it "round-trips #{options.inspect} through dump and load" do
+        schema_define do
+          add_check_constraint :test_products, "price > 0", name: "disabled_rt", **options
+        end
+
+        dumped = dump_table_schema "test_products"
+        schema_define do
+          drop_table :test_products, if_exists: true
+        end
+
+        body = dumped[/ActiveRecord::Schema\[.+?\]\.define\(version: \d+\) do\n(.+)\nend\s*\z/m, 1]
+        schema_define { instance_eval(body) }
+
+        cc = @conn.check_constraints(:test_products).detect { |c| c.name == "disabled_rt" }
+        expect(cc.enforced?).to be(false)
+        expect(cc.validate?).to be(options.fetch(:validate, true))
+        expect(dump_table_schema("test_products")).to eq(dumped)
+      end
+    end
   end
 
   describe "unique constraints" do

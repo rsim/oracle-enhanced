@@ -194,7 +194,7 @@ module ActiveRecord # :nodoc:
         def structure_dump_check_constraints(table_name) # :nodoc:
           # `search_condition` is LONG; cannot appear in WHERE (ORA-00997).
           check_constraints = select_all(<<~SQL.squish, "SCHEMA", [bind_string("table_name", table_name.upcase)])
-            SELECT constraint_name, search_condition, validated
+            SELECT constraint_name, search_condition, validated, status
             FROM all_constraints
             WHERE owner = SYS_CONTEXT('userenv', 'current_schema')
               AND table_name = :table_name
@@ -206,7 +206,12 @@ module ActiveRecord # :nodoc:
             condition = row["search_condition"]
             next if condition.nil?
             sql = "ALTER TABLE #{quote_table_name(table_name)} ADD CONSTRAINT #{quote_column_name(row["constraint_name"])} CHECK (#{condition})"
-            sql << " NOVALIDATE" if row["validated"] == "NOT VALIDATED"
+            sql << " DISABLE" if row["status"] == "DISABLED"
+            if row["validated"] == "NOT VALIDATED"
+              sql << " NOVALIDATE"
+            elsif row["status"] == "DISABLED"
+              sql << " VALIDATE"
+            end
             sql
           end
         end

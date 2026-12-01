@@ -293,6 +293,20 @@ RSpec.describe "OracleEnhancedAdapter structure dump" do
       expect(novalidate_row).to match(/ NOVALIDATE\z/)
     end
 
+    it "appends DISABLE VALIDATE for check constraints added with enforced: false" do
+      ActiveRecord::Base.lease_connection.add_check_constraint(:test_posts, "LENGTH(title) > 0", name: "test_posts_disabled_check", enforced: false)
+      dump = ActiveRecord::Base.lease_connection.structure_dump_check_constraints("test_posts")
+      disabled_row = dump.find { |line| line.include?("TEST_POSTS_DISABLED_CHECK") }
+      expect(disabled_row).to match(/ DISABLE VALIDATE\z/)
+    end
+
+    it "appends DISABLE NOVALIDATE for check constraints added with enforced: false, validate: false" do
+      ActiveRecord::Base.lease_connection.add_check_constraint(:test_posts, "LENGTH(title) > 0", name: "test_posts_disabled_nv_check", enforced: false, validate: false)
+      dump = ActiveRecord::Base.lease_connection.structure_dump_check_constraints("test_posts")
+      disabled_row = dump.find { |line| line.include?("TEST_POSTS_DISABLED_NV_CHECK") }
+      expect(disabled_row).to match(/ DISABLE NOVALIDATE\z/)
+    end
+
     it "round-trips a NOVALIDATE check constraint via structure_dump and execute_structure_dump" do
       conn = ActiveRecord::Base.lease_connection
       conn.add_check_constraint(:test_posts, "LENGTH(title) > 0", name: "test_posts_rt_novalidate", validate: false)

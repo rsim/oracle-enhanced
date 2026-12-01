@@ -186,6 +186,19 @@ RSpec.describe "OracleEnhancedAdapter DBMS_METADATA structure dump" do
       expect(dump).to match(/CONSTRAINT\s+"DBMS_META_NOVALIDATE_CHK"\s+CHECK\s*\(.+\)\s+.*\bNOVALIDATE\b/im)
     end
 
+    it "emits DISABLE for check constraints added with enforced: false" do
+      schema_define do
+        create_table :test_dbms_metadata_posts, force: true do |t|
+          t.integer :price
+        end
+      end
+      @conn.add_check_constraint(:test_dbms_metadata_posts, "price > 0", name: "dbms_meta_disable_validate_chk", enforced: false)
+      @conn.add_check_constraint(:test_dbms_metadata_posts, "price > 1", name: "dbms_meta_disable_chk", enforced: false, validate: false)
+      dump = @conn.structure_dump
+      expect(dump).to match(/CONSTRAINT\s+"DBMS_META_DISABLE_VALIDATE_CHK"\s+CHECK\s*\(price > 0\)\s+DISABLE\s+VALIDATE\b/i)
+      expect(dump).to match(/CONSTRAINT\s+"DBMS_META_DISABLE_CHK"\s+CHECK\s*\(price > 1\)\s+DISABLE\b(?!\s+VALIDATE)/i)
+    end
+
     it "emits NOVALIDATE for foreign keys added with validate: false" do
       schema_define do
         create_table :test_dbms_metadata_posts, force: true do |t|

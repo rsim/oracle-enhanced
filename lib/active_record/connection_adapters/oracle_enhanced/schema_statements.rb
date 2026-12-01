@@ -665,6 +665,18 @@ module ActiveRecord
           execute "ALTER TABLE #{quote_table_name(from_table)} MODIFY CONSTRAINT #{quote_column_name(fk_name)} #{enforced ? 'ENABLE' : 'DISABLE'}"
         end
 
+        # Accepted options: +:enforced+ plus the identifying keys +:name+ and
+        # +:expression+. The constraint state follows Oracle's defaults, as in
+        # +change_foreign_key+.
+        def change_check_constraint(table_name, **options) # :nodoc:
+          unless options.key?(:enforced)
+            raise ArgumentError, "change_check_constraint requires at least one option (e.g. enforced:)"
+          end
+          enforced = options[:enforced]
+          chk_name = check_constraint_for!(table_name, **options.slice(:name, :expression)).name
+          execute "ALTER TABLE #{quote_table_name(table_name)} MODIFY CONSTRAINT #{quote_column_name(chk_name)} #{enforced ? 'ENABLE' : 'DISABLE'}"
+        end
+
         # Returns an array of unique constraints for the given table, or a Hash of
         # them keyed by table name when given an Array of tables.
         def unique_constraints(table_name) # :nodoc:
@@ -1049,7 +1061,7 @@ module ActiveRecord
 
               # `search_condition` is LONG; cannot appear in WHERE (ORA-00997).
               rows = select_all(<<~SQL.squish, "SCHEMA", [bind_string("owner", owner), bind_string("desc_table_name", desc_table_name)])
-                SELECT constraint_name AS name, search_condition, validated
+                SELECT constraint_name AS name, search_condition, validated, status
                   FROM all_constraints
                  WHERE owner = :owner
                    AND table_name = :desc_table_name
@@ -1061,6 +1073,7 @@ module ActiveRecord
               rows.filter_map do |row|
                 next if row["search_condition"].nil?
                 options = { name: oracle_downcase(row["name"]) }
+                options[:enforced] = false if row["status"] == "DISABLED"
                 options[:validate] = false if row["validated"] == "NOT VALIDATED"
                 CheckConstraintDefinition.new(oracle_downcase(table_name), row["search_condition"], options)
               end
