@@ -2477,7 +2477,7 @@ RSpec.describe "OracleEnhancedAdapter schema definition" do
       @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
       expect do
         @conn.change_check_constraint :test_products, name: "violated_to_enable", enforced: true
-      end.to raise_error(ActiveRecord::StatementInvalid, /ORA-02293/)
+      end.to raise_error(ActiveRecord::CheckViolation, /ORA-02293/)
       cc = @conn.check_constraints(:test_products).detect { |c| c.name == "violated_to_enable" }
       expect(cc.options[:enforced]).to be(false)
       expect(cc.options[:validate]).to be(false)
@@ -2517,6 +2517,23 @@ RSpec.describe "OracleEnhancedAdapter schema definition" do
       expect do
         @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
       end.to raise_error(ActiveRecord::CheckViolation, /ORA-02290/)
+    end
+
+    it "raises ActiveRecord::CheckViolation when add_check_constraint finds a violating row (ORA-02293)" do
+      @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      expect do
+        @conn.add_check_constraint :test_products, "price > 0", name: "existing_row_check"
+      end.to raise_error(ActiveRecord::CheckViolation, /ORA-02293/)
+      expect(@conn.check_constraints(:test_products).map(&:name)).not_to include("existing_row_check")
+    end
+
+    it "raises ActiveRecord::CheckViolation when validate_check_constraint finds a violating row (ORA-02293)" do
+      @conn.execute "INSERT INTO test_products (id, price) VALUES (1, -1)"
+      @conn.add_check_constraint :test_products, "price > 0", name: "to_validate_violated", validate: false
+      expect do
+        @conn.validate_check_constraint :test_products, name: "to_validate_violated"
+      end.to raise_error(ActiveRecord::CheckViolation, /ORA-02293/)
+      expect(@conn.check_constraints(:test_products).detect { |c| c.name == "to_validate_violated" }.validate?).to be(false)
     end
   end
 
