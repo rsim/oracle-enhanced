@@ -303,6 +303,38 @@ RSpec.describe "identity primary keys" do
         end
       }.to raise_error(ArgumentError, /composite primary key/)
     end
+
+    it "raises when combined with sequence_name:" do
+      expect {
+        @conn.create_table :test_identity_pks, identity: true, sequence_name: "test_identity_pks_s", force: true do |t|
+          t.string :name
+        end
+      }.to raise_error(ArgumentError, /`identity: true` cannot be combined with `sequence_name:`/)
+      expect(@conn.table_exists?(:test_identity_pks)).to be false
+    end
+
+    it "raises when combined with sequence_start_value:" do
+      expect {
+        @conn.create_table :test_identity_pks, identity: true, sequence_start_value: 10000, force: true do |t|
+          t.string :name
+        end
+      }.to raise_error(ArgumentError, /`identity: true` cannot be combined with `sequence_start_value:`/)
+      expect(@conn.table_exists?(:test_identity_pks)).to be false
+    end
+
+    it "raises before force: true drops an existing table" do
+      @conn.create_table :test_identity_pks, identity: false do |t|
+        t.string :name
+      end
+
+      expect {
+        @conn.create_table :test_identity_pks, identity: true, sequence_start_value: 10000, force: true do |t|
+          t.string :name
+        end
+      }.to raise_error(ArgumentError, /`identity: true` cannot be combined with `sequence_start_value:`/)
+      expect(@conn.table_exists?(:test_identity_pks)).to be true
+      expect(sequence_exists?(:test_identity_pks_seq)).to be true
+    end
   end
 
   describe "schema_dumper roundtrip" do
