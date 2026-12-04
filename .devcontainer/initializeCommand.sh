@@ -13,6 +13,7 @@ mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/timezlrg_*.dat "$OUT_DIR"/timezdif_*.dat
 
 docker run --rm --entrypoint sh \
+  --user "$(id -u):$(id -g)" \
   -v "$OUT_DIR:/out" \
   "$IMAGE" \
   -c 'cp "$ORACLE_HOME"/oracore/zoneinfo/timezlrg_*.dat /out/ && chmod a+r /out/*.dat'
