@@ -17,6 +17,12 @@ jobs:
       - name: Ensure .bundle mount source exists
         run: mkdir -p .bundle
 
+      # devcontainers/ci reads docker-compose.yml before it runs
+      # initializeCommand, and docker-compose.yml needs the
+      # .devcontainer/.env that initializeCommand.sh writes.
+      - name: Run initializeCommand
+        run: bash .devcontainer/initializeCommand.sh
+
       - name: Boot dev container and run tests
         uses: devcontainers/ci@v0.3
         with:
