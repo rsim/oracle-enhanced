@@ -66,7 +66,6 @@ RSpec.describe "OracleEnhancedAdapter should support composite primary" do
 
   it "should support distinct" do
     expect(TestAuthor.distinct.count).to eq(1)
-    skip "this appears to be a rails bug https://github.com/rails/rails/issues/55401"
     expect(TestAuthorsTestBook.distinct.count).to eq(1)
   end
 
