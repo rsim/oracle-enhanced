@@ -293,6 +293,15 @@ RSpec.describe "OracleEnhancedConnection" do
       expect(ActiveRecord::Base.lease_connection.current_schema).to eq(CONNECTION_WITH_SCHEMA_PARAMS[:schema].upcase)
     end
 
+    it "connects and switches to specified schema on reset! when not connected yet" do
+      connection = ActiveRecord::ConnectionAdapters::OracleEnhancedAdapter.new(CONNECTION_WITH_SCHEMA_PARAMS)
+      connection.reset!
+      expect(connection).to be_connected
+      expect(connection.current_schema).to eq(CONNECTION_WITH_SCHEMA_PARAMS[:schema].upcase)
+    ensure
+      connection&.disconnect!
+    end
+
     it "should raise ArgumentError for a :schema value that is not an Oracle unquoted identifier" do
       ActiveRecord::Base.establish_connection(CONNECTION_PARAMS.merge(schema: "oracle_enhanced;DROP TABLE x;--"))
       expect { ActiveRecord::Base.lease_connection }.to raise_error(ArgumentError, /Invalid :schema value/)

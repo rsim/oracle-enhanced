@@ -784,8 +784,15 @@ module ActiveRecord
       end
 
       def reset!
-        clear_cache!
-        super
+        @lock.synchronize do
+          unless @raw_connection
+            reset_transaction
+            return connect!
+          end
+
+          clear_cache!
+          super
+        end
       end
 
       # Disconnects from the database.
